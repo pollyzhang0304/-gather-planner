@@ -1,0 +1,8 @@
+{
+  "name": "gather",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Gather: group dinner planner with shared link, When2meet-style availability, Google Places + Claude recommendations, and a poster.",
+  "scripts": { "dev": "node dev-server.js" },
+  "engines": { "node": ">=18" }
+}
