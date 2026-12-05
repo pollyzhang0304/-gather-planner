@@ -1,4 +1,4 @@
-# Gather — group dinner planner
+# Gather — group gathering planner
 
 One link for the whole group: members say which cuisines they like, their dietary needs, and when they're free (When2meet-style). The organizer closes answers, Gather finds well-rated restaurants with **OpenStreetMap** (free), **Gemini** (free tier) narrows them to 5, the organizer picks one and gets a shareable plan plus a JPG poster with a map QR code.
 
@@ -81,3 +81,38 @@ Locally, data is saved in `.data.json`. Vercel's servers can't keep files, so ad
 - **Bookings:** Gather doesn't book tables.
 - **Privacy:** anyone with the member link can see members' names and answers. The organizer link must stay private.
 - **Updates:** pages refresh every 5 seconds while answers are open.
+
+## Gathering scenes
+
+Eat out, Coffee, and Drinks use the same three-step setup, shared availability grid, organizer recommendations, and final plan exports. Drinks offers Cocktail bar, Pub, Wine bar, Brewery, and No preference. Sports & outdoors, Movies, and Arts & hangouts now share the same complete invitation and final-plan flow.
+
+The event `act` is `meal`, `coffee`, `drinks`, `outdoor`, `movie`, or `arts`; missing values mean `meal` for older invitations. For compatibility, `cuisines` stores the scene's preference options/votes and `rec.restaurants` stores its venue recommendations. Drinks searches Google using supported place-type filters, or OSM bar/pub amenities and drink/brewing tags. OSM subtype tags may be incomplete. No preference is neutral when other members vote for a specific style.
+
+Run `npm test` for isolated lifecycle, legacy-event, frontend state/rendering, and mocked search-provider checks. No API keys or live database are used. This project has no build step. For local manual testing, run `PLACES_PROVIDER=demo npm run dev`, choose Drinks, create a gathering, submit a member answer in another browser, then close answers and confirm a bar and time.
+
+### Coffee
+
+Coffee asks one meetup question: Catch up with friends, Study or work together, Coffee and pastries, or No preference. No preference is exclusive in setup and member answers; members may always select it. The same availability, invitation, final plan, poster and calendar flow is reused.
+
+- Google: strict café/coffee-shop searches, plus preference keywords and coffee-serving bakery candidates. Returned `dineIn` / `outdoorSeating`, `types`, `servesCoffee` and `servesDessert` are used as evidence. Desserts are labeled as desserts, not assumed to be pastries. Search text mentioning Wi-Fi does not prove it exists; no Wi-Fi badge is inferred from Google results.
+- OpenStreetMap: `amenity=cafe`, plus `shop=bakery` with `drink:coffee=yes`. Optional `internet_access=wlan`, seating tags and cuisine tags provide evidence. Missing amenities do not exclude a café.
+- Demo: fixed café candidates with varied seating, Wi-Fi and pastry metadata; switching preferences changes rankings against the same candidate set.
+
+Coffee ranks evidence-backed preference matches before ratings. Unknown amenities stay unknown; explanations and labels use provider evidence, including when AI selects the shortlist. Local demo features are fictional and marked as demo.
+
+Sources: [Google fields](https://developers.google.com/maps/documentation/places/web-service/data-fields), [OSM café tags](https://wiki.openstreetmap.org/wiki/Tag:amenity%3Dcafe).
+
+
+### Movies, Arts & hangouts, Sports & outdoors
+
+All six cards are enabled. Movies recommends **cinemas**, not movies or screenings. It skips the preference question because the current Google Places / OpenStreetMap sources do not supply date-specific film schedules. “Check showtimes” appears only when the source supplies a venue website. Times in the plan are meetup times, not screening times. No ticket prices or formats are inferred.
+
+Arts asks “What sounds fun?” and searches museum/gallery, marketplace, or explicitly playable board-game venues. Open to anything mixes categories. Google board-game results require a board-game name plus a suitable venue type; OSM requires explicit play tags. Generic game retailers are excluded. Coverage is conservative and incomplete. These are venue listings, not dated exhibitions or scheduled markets; users must confirm market days and venue opening times on the website. No date-specific event inventory is available.
+
+Sports supports walking parks/footways, hiking trails, running parks/tracks, and explicit pickleball, badminton, basketball or tennis venues. A generic sports centre is insufficient evidence for a particular ball sport. Gather does not reserve courts or verify availability. Budget is a planning target for these venue-only scenes; entry/rental prices are not inferred or filtered.
+
+`public/scenes.js` shares scene configuration with APIs. `lib/activities.js` defines evidence filters and demo candidates. `api/update.js` lets the organizer change search area/preferences while retaining the invitation and member time answers; removed preference votes and stale recommendations are cleared. Empty results offer editing; service errors offer retry and editing. Recovery drafts are saved locally.
+
+Verification: `npm test` covers all six lifecycles, frontend creation/invitation restoration, scene switching, provider query contracts with fixtures, Coffee preference rankings, Arts category differences/mixed results, and empty/error recovery. No build command is required. Provider fixture tests are not live provider availability tests. Demo names, addresses and ratings are fictional and explicitly marked as demo.
+
+For deterministic local testing: `PLACES_PROVIDER=demo npm run dev`, open http://localhost:3000, Create a gathering → choose a scene → enter details and dates → Create. Open the member link in a private window, submit availability, then use the organizer link to close answers and select a venue/time. Use `PLACES_PROVIDER=osm` for real OSM venues (network required).
