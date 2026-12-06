@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gather Board</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<!--
+  Gather Board: one page per gathering with several tools in tabs.
+  Open it as /board.html#e-<gathering id>, or /board.html with no id for a demo board.
+  This file is the shell (header, tabs, shared helpers). Each tool is its own file in /board/
+  and registers itself with Board.add(). See BOARD.md for the module contract.
+-->
+<style>
+/* ===== Shared tokens: same Stitch palette as index.html ===== */
+:root{color-scheme:light;
+--bg:#FFFFFF;--card:#FFFFFF;--soft:#F7F1EA;--ink:#2A2420;--muted:#665D54;--line:#E6DDD3;
+--coral:#E07A52;--coral-d:#9A4521;--coral-s:#FDE7DA;--coral-xs:#FFEDE7;
+--honey:#F2B766;--honey-s:#FFEEDD;--honey-d:#825509;--red:#B3402F;--red-s:#FBE3DD;
+--focus:0 0 0 3px #fff,0 0 0 5px #9A4521;
+--pop:cubic-bezier(.34,1.56,.64,1)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.12;letter-spacing:-.025em;margin:0 0 10px;text-wrap:balance;font-weight:700}
+h2,h3{font-weight:600}
+p{margin:0 0 12px}
+b,strong{font-weight:600}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:none;box-shadow:var(--focus);border-radius:12px}
+h1:focus,h2:focus{box-shadow:none;outline:none}
+.wrap{max-width:1152px;margin:0 auto;padding:0 max(16px,4vw)}
+.muted{color:var(--muted)}.note{font-size:.85rem;color:var(--muted)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ic{width:1.15em;height:1.15em;flex:none;vertical-align:-.2em}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ===== Shared components (modules may use these) ===== */
+.top{display:flex;align-items:center;gap:12px;height:64px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:1.25rem;color:var(--ink);text-decoration:none;margin-right:auto}
+.mark{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle,var(--honey) 0 6px,var(--coral) 6.5px)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:11px 20px;border-radius:999px;border:1px solid transparent;font-weight:600;cursor:pointer;text-decoration:none;line-height:1.2;transition:background .12s ease-out,transform .12s ease-out,color .12s ease-out}
+.btn:active{transform:scale(.96)}
+.btn .ic{width:18px;height:18px}
+.btn.primary{background:var(--coral);color:var(--ink)}.btn.primary:hover{background:var(--coral-d);color:#fff}
+.btn.ghost{background:var(--soft);border-color:var(--line);color:var(--ink)}.btn.ghost:hover{background:var(--coral-s)}
+.btn.text{background:none;color:var(--coral-d);padding-inline:8px}
+.btn.sm{min-height:38px;padding:7px 14px;font-size:.9rem}
+.btn[disabled]{opacity:.45;cursor:not-allowed;transform:none}
+.box{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:20px;margin-bottom:16px}
+.box h2{font-size:1.2rem}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:7px 14px;border-radius:99px;border:1px solid var(--line);background:#fff;cursor:pointer;font-weight:500;transition:transform .15s var(--pop),background .12s,border-color .12s}
+.chip:hover{border-color:var(--coral)}
+.chip[aria-pressed=true]{background:var(--coral);border-color:var(--coral);color:var(--ink)}
+.chip:active{transform:scale(.95)}
+.chip .ic{width:16px;height:16px}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:99px;background:var(--soft);font-size:.78rem;font-weight:600;color:var(--muted)}
+.tag .ic{width:13px;height:13px}
+input[type=text],select,textarea{width:100%;min-height:46px;padding:10px 14px;border:1px solid var(--line);border-radius:16px;background:var(--soft);font-size:16px}
+input[type=text]:focus,select:focus,textarea:focus{background:#fff;border-color:var(--coral);outline:none}
+.seg{display:inline-flex;padding:4px;border-radius:999px;background:var(--soft);border:1px solid var(--line);gap:2px}
+.seg button{border:0;background:none;border-radius:999px;min-height:40px;padding:6px 18px;font-weight:600;cursor:pointer;color:var(--muted)}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 4px rgba(42,36,32,.12)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 20px;border-radius:999px;font-weight:600;z-index:30;max-width:calc(100vw - 32px)}
+.toast[hidden]{display:none}
+.banner{padding:12px 16px;border-radius:20px;background:var(--honey-s);color:var(--honey-d);margin:0 0 16px;font-weight:500}
+.banner.bad{background:var(--red-s);color:var(--red)}
+
+/* ===== Board shell ===== */
+.bhead{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 20px;margin:6px 0 16px}
+.bhead h1{font-size:clamp(26px,4.4vw,38px);margin:4px 0 0}
+.kicker{display:inline-flex;align-items:center;gap:8px;padding:5px 13px 5px 10px;border-radius:999px;background:var(--honey-s);color:var(--honey-d);font-size:.82rem;font-weight:600}
+.kicker .ic{width:15px;height:15px}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 20px;padding:6px;border-radius:26px;background:var(--soft);border:1px solid var(--line)}
+.tab{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:8px 10px;border:0;border-radius:20px;background:none;cursor:pointer;font-weight:600;color:var(--muted);transition:background .12s,color .12s,transform .15s var(--pop)}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected=true]{background:#fff;color:var(--ink);box-shadow:0 2px 8px rgba(42,36,32,.08)}
+.tab .ic{width:20px;height:20px}
+.tab[aria-selected=true] .ic{color:var(--coral)}
+.tab .soon{font-size:.68rem;font-weight:600;padding:1px 7px;border-radius:99px;background:var(--honey-s);color:var(--honey-d)}
+@media(max-width:620px){.tabs{gap:4px;padding:4px;border-radius:22px}.tab{flex-direction:column;gap:2px;font-size:.78rem;min-height:60px;padding:6px 2px;border-radius:18px}.tab .soon{display:none}}
+.empty{text-align:center;padding:48px 20px}
+.empty .big{display:inline-grid;place-items:center;width:64px;height:64px;border-radius:22px;background:var(--coral-s);color:var(--coral-d);margin-bottom:14px}
+.empty .big .ic{width:30px;height:30px}
+.spin{width:40px;height:40px;border-radius:50%;border:4px solid var(--coral-s);border-top-color:var(--coral);animation:sp .8s linear infinite;margin:40px auto 12px}
+@keyframes sp{to{transform:rotate(360deg)}}
+footer{padding:30px 0 40px}
+</style>
+</head>
+<body>
+<header class="wrap top"><a class="brand" id="home" href="/"><span class="mark" aria-hidden="true"></span>Gather</a></header>
+<main class="wrap" id="board"><div class="spin" aria-hidden="true"></div><p class="muted" style="text-align:center">Loading the board…</p></main>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script>
+/* ======================= Board shell ======================= */
+window.Board = (() => {
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d } catch (e) { return d } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch (e) { } } };
+  const rand = n => Math.floor(Math.random() * n);
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1);[a[i], a[j]] = [a[j], a[i]] } return a };
+  const pick = a => a[rand(a.length)];
+
+  // Lucide-style icons. Modules can add their own: Board.icons.myIcon = '<path .../>'
+  const icons = {
+    back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+    prev: '<path d="m15 18-6-6 6-6"/>', next: '<path d="m9 18 6-6-6-6"/>',
+    down: '<path d="m6 9 6 6 6-6"/>',
+    chat: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+    compass: '<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z"/>',
+    receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
+    camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    box: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7 12 12l8.7-5"/><path d="M12 22V12"/>',
+    shuffle: '<path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="M2 6h1.4c1.3 0 2.5.6 3.3 1.7l.5.7"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/>',
+    dice: '<rect width="18" height="18" x="3" y="3" rx="3"/><path d="M8 8h.01"/><path d="M16 8h.01"/><path d="M12 12h.01"/><path d="M8 16h.01"/><path d="M16 16h.01"/>',
+    target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>', x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    spark: '<path d="M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"/>',
+    game: '<path d="M6 11h4"/><path d="M8 9v4"/><path d="M15 12h.01"/><path d="M18 10h.01"/><path d="M17.32 5H6.68a4 4 0 0 0-3.98 3.59l-.9 7.2A2.7 2.7 0 0 0 4.5 19c.9 0 1.7-.4 2.2-1.1L8 16h8l1.3 1.9c.5.7 1.3 1.1 2.2 1.1a2.7 2.7 0 0 0 2.7-3.21l-.9-7.2A4 4 0 0 0 17.32 5z"/>'
+  };
+  const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[n] || ''}</svg>`;
+
+  let tT; function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(tT); tT = setTimeout(() => t.hidden = true, 2800) }
+  async function copy(text) { try { await navigator.clipboard.writeText(text); return true } catch (e) { const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy') } catch (_) { } ta.remove(); return ok } }
+  async function api(path, body) { const r = await fetch('/api/' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' }); let j = {}; try { j = await r.json() } catch (e) { } if (!r.ok) throw new Error(j.error || 'Request failed (' + r.status + ')'); return j }
+
+  // Tabs in display order. A tab shows "Soon" until its module file calls Board.add({ id, ... }).
+  const TABS = [
+    { id: 'icebreakers', name: 'Icebreakers', icon: 'chat' },
+    { id: 'nextstop', name: 'Next stop', icon: 'compass' },
+    { id: 'split', name: 'Split', icon: 'receipt' },
+    { id: 'photos', name: 'Photos', icon: 'camera' }
+  ];
+  const mods = {};
+  function add(mod) { mods[mod.id] = mod }
+
+  const DEMO_PEOPLE = ['Alex', 'Jordan', 'Priya', 'Sam', 'Wei'];
+  const ctx = { id: null, demo: true, event: null, title: 'Demo board', people: [], me: null, isAdmin: false };
+  let cur = null, unmount = null;
+
+  // Context every module receives: who is in this gathering and who "I" am (no accounts; same localStorage keys as index.html).
+  async function loadCtx() {
+    const m = location.hash.match(/^#e-([a-z0-9]{4,12})$/);
+    if (!m) { Object.assign(ctx, { id: null, demo: true, event: null, title: 'Demo board', people: DEMO_PEOPLE.slice(), me: null, isAdmin: false }); return }
+    const id = m[1], adminKey = ls.get('gather.admin', {})[id] || '';
+    const ev = await api('event?id=' + encodeURIComponent(id) + (adminKey ? '&admin=' + encodeURIComponent(adminKey) : ''));
+    const people = ev.responses.map(r => r.name);
+    if (ev.organizerName && !people.some(p => p.toLowerCase() === ev.organizerName.toLowerCase())) people.unshift(ev.organizerName);
+    const mine = (ls.get('gather.member', {})[id] || {}).memberId;
+    const meR = ev.responses.find(r => r.memberId === mine);
+    Object.assign(ctx, { id, demo: false, event: ev, title: ev.title, people, me: meR ? meR.name : (ev.isAdmin ? ev.organizerName : null), isAdmin: !!ev.isAdmin });
+  }
+
+  function frame() {
+    const back = ctx.id ? `<a class="btn ghost sm" href="/#e-${esc(ctx.id)}">${ic('back')} Back to plan</a>` : '';
+    return `<div class="bhead"><div><span class="kicker">${ic('spark')} ${ctx.demo ? 'Demo · open from a gathering to use your group' : 'Gathering board'}</span><h1>${esc(ctx.title)}</h1>
+      <p class="note" style="margin:4px 0 0">${ctx.people.length} ${ctx.people.length === 1 ? 'person' : 'people'}${ctx.me ? ' · you are ' + esc(ctx.me) : ''}</p></div>${back}</div>
+      <nav class="tabs" role="tablist" aria-label="Board tools">${TABS.map(t => `<button class="tab" role="tab" id="tab-${t.id}" aria-controls="panel" data-tab="${t.id}" aria-selected="${t.id === cur}">${ic(t.icon)}<span>${t.name}</span>${mods[t.id] ? '' : '<span class="soon">Soon</span>'}</button>`).join('')}</nav>
+      <section id="panel" role="tabpanel" aria-labelledby="tab-${cur}"></section>`;
+  }
+
+  function open(tab) {
+    if (unmount) { try { unmount() } catch (e) { } unmount = null }
+    cur = tab; sessionStorage.setItem('gather.board.tab', tab);
+    document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
+    const panel = $('#panel'); panel.setAttribute('aria-labelledby', 'tab-' + tab);
+    const mod = mods[tab], meta = TABS.find(t => t.id === tab);
+    if (!mod) { panel.innerHTML = `<div class="box empty"><span class="big">${ic(meta.icon)}</span><h2>${esc(meta.name)} is coming soon</h2><p class="muted" style="margin:0">This tool is still being built.</p></div>`; return }
+    const r = mod.mount(panel, ctx); if (typeof r === 'function') unmount = r;
+  }
+
+  async function start() {
+    const main = $('#board');
+    try { await loadCtx() } catch (e) { main.innerHTML = `<div class="box empty"><h1>Can’t open this board</h1><p class="muted">${esc(e.message)}</p><a class="btn primary" href="/">Go home</a></div>`; return }
+    document.title = ctx.title + ' · Board · Gather';
+    const saved = sessionStorage.getItem('gather.board.tab');
+    cur = TABS.some(t => t.id === saved) ? saved : (TABS.find(t => mods[t.id]) || TABS[0]).id;
+    main.innerHTML = frame();
+    main.addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) open(t.dataset.tab) });
+    main.querySelector('.tabs').addEventListener('keydown', e => {
+      if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+      const i = TABS.findIndex(t => t.id === cur), n = TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length].id;
+      open(n); $('#tab-' + n).focus();
+    });
+    open(cur);
+  }
+  window.addEventListener('hashchange', () => location.reload());
+
+  return { add, start, ctx, esc, ic, icons, ls, toast, copy, api, rand, shuffle, pick };
+})();
+</script>
+
+<!-- Board modules: one file each. Add new ones here. -->
+<script src="/board/icebreakers.js" defer></script>
+<script src="/board/nextstop.js" defer></script>
+<script src="/board/split-calc.js" defer></script>
+<script src="/board/split.js" defer></script>
+<script src="/board/photos.js" defer></script>
+
+<script>document.addEventListener('DOMContentLoaded', () => Board.start());</script>
+</body>
+</html>

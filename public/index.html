@@ -385,6 +385,7 @@ const base=()=>location.origin+location.pathname;
 
 /* ======================= state ======================= */
 let V='home',C=ls.get('gather.draft',null)||newDraft(),EID=null,EV=null,MY=null,DIRTY=false,busy=false,ERR='',SELK=null,poll=null,FORM={err:''},EDIT=null,PICK={pid:null,t:0};
+let JOIN={value:'',err:'',busy:false};
 function newDraft(){return {step:0,act:'meal',title:'',org:'',area:'',budget:'$$',dur:120,tz:validTz(browserTz())?browserTz():'America/New_York',cuisines:['Chinese','Japanese','Italian'],custom:'',dates:[],from:'17:00',to:'22:00',month:null,err:{}}}
 if(!SC.valid(C.act))C.act='meal';
 const saveDraft=()=>ls.set('gather.draft',C);
@@ -397,9 +398,36 @@ function show(v){V=v;render();window.scrollTo(0,0);const h=app.querySelector('h1
 function vHome(){const mine=ls.get('gather.events',[]);
  return `<section class="hero"><div><span class="kicker">${ic('spark')} AI party planner for groups</span><h1>Plan the <span class="squig">party</span>, not the group chat.</h1>
  <p class="lead">Share one link, paint when you’re free, and let AI pick five great spots for everyone.</p>
- <button class="btn primary lg" data-act="create">Create a gathering ${ic('next')}</button></div><div class="art" aria-hidden="true">${heroArt()}</div></section>
+ <div style="display:flex;flex-wrap:wrap;gap:12px"><button class="btn primary lg" data-act="create">Create a gathering ${ic('next')}</button><button class="btn ghost lg" data-act="joinboard">I'm in a gathering</button></div></div><div class="art" aria-hidden="true">${heroArt()}</div></section>
  <div class="how"><div><span class="hw">${ic('pin')}</span><b>1. Set it up</b><span>Area, days, time range and venue preferences.</span></div><div><span class="hw">${ic('link')}</span><b>2. Share the link</b><span>Members answer without an account.</span></div><div><span class="hw">${ic('spark')}</span><b>3. Get 5 picks</b><span>Real places from the map, ranked by AI.</span></div><div><span class="hw">${ic('party')}</span><b>4. Lock it in</b><span>Pick one, share the plan and poster.</span></div></div>
  ${mine.length?`<section class="list"><h2 style="font-size:1.2rem">Your gatherings</h2>${mine.map(e=>`<a href="#e-${esc(e.id)}"><span><b>${esc(e.title)}</b><br><span class="note">${esc(e.area)}${adminKey(e.id)?' · organizer':''}</span></span><span aria-hidden="true">→</span></a>`).join('')}</section>`:''}`}
+// Board URLs always contain the member id only; organizer credentials stay on this device.
+function parseBoardLink(value){
+ let text=String(value||'').trim();
+ if(/^https?:\/\//i.test(text)){try{text=new URL(text).hash}catch(e){return null}}
+ const m=text.match(/^(?:#e-)?([a-z0-9]{4,12})(?:~([a-z0-9]{8,40}))?$/);
+ return m?{id:m[1],key:m[2]||''}:null;
+}
+function vJoinBoard(){const mine=ls.get('gather.events',[]).filter(e=>/^[a-z0-9]{4,12}$/.test(e.id));
+ return `<section class="box" style="max-width:760px;margin:32px auto;overflow-wrap:anywhere"><h1>Open your gathering's Board</h1><p>Photos, icebreakers, ideas for what to do next, and splitting the bill, for everyone in the gathering.</p>
+ ${mine.length?`<section class="list"><h2 style="font-size:1.2rem">Your gatherings</h2>${mine.map(e=>`<a href="/board.html#e-${esc(e.id)}"><span style="min-width:0"><b>${esc(e.title)}</b><br><span class="note">${esc(e.area)}</span></span><span aria-hidden="true">→</span></a>`).join('')}</section>`:''}
+ <form id="join-board-form" novalidate><div class="field"><label for="board-link">Paste the gathering link</label><input id="board-link" type="text" value="${esc(JOIN.value)}" autocomplete="off" autocapitalize="none" spellcheck="false" ${JOIN.busy?'disabled':''} aria-describedby="board-link-error"></div>
+ <p id="board-link-error" class="err" role="alert">${esc(JOIN.err)}</p><div class="nav" style="flex-wrap:wrap;gap:12px"><button type="button" class="btn ghost" data-act="home">Back</button><button type="submit" class="btn primary" ${JOIN.busy?'disabled':''}>${JOIN.busy?'Opening…':'Open Board'}</button></div></form>
+ <p class="note" style="margin-top:16px">To post, comment or add expenses, answer the gathering on this device first.</p></section>`;
+}
+async function openBoard(){
+ if(JOIN.busy)return;
+ const parsed=parseBoardLink(JOIN.value);JOIN.err='';
+ if(!parsed){JOIN.err="That doesn't look like a Gather link.";renderKeep();return}
+ JOIN.busy=true;renderKeep();
+ try{
+  const ev=await api('event?id='+encodeURIComponent(parsed.id));
+  remember(parsed.id,ev.title,ev.area);
+  if(parsed.key){const a=ls.get('gather.admin',{});a[parsed.id]=parsed.key;ls.set('gather.admin',a)}
+  location.href='/board.html#e-'+parsed.id;
+ }catch(e){JOIN.err="We couldn't find that gathering. Check the link."}
+ finally{JOIN.busy=false;if(V==='joinboard')renderKeep()}
+}
 function heroArt(){const H=['#FFFFFF','#FDE7DA','#F8C3A8','#E07A52','#BA5C37'],M=[[1,3,2,0],[2,4,3,1],[1,3,4,2],[0,2,3,1],[0,1,2,0]],T=['6 PM','7 PM','8 PM','9 PM','10 PM'],D=['Thu','Fri','Sat','Sun'];let g='';
  D.forEach((d,i)=>g+=`<text x="${150+i*86}" y="78" text-anchor="middle" font-family="Plus Jakarta Sans,Arial" font-weight="600" font-size="15" fill="#2A2420">${d}</text>`);
  T.forEach((t,r)=>{g+=`<text x="54" y="${124+r*56}" font-family="Plus Jakarta Sans,Arial" font-weight="500" font-size="13" fill="#665D54">${t}</text>`;D.forEach((d,c)=>{const v=M[r][c];g+=`<rect x="${110+c*86}" y="${98+r*56}" width="78" height="44" rx="12" fill="${H[v]}" stroke="${v>=3?H[v]:'#E6DDD3'}"/>`})});
@@ -533,7 +561,7 @@ function vFinal(){const f=EV.final,r=f.restaurant,ab=tzAbbr(EV.tz,f.date);
  ${photoBox(r,1)}<p><b>${esc(r.name)}</b>${r.rating?` · <span class="stars">★ ${r.rating}</span>`:''}<br>${esc(r.address)}<br><a href="${esc(mapsOf(r))}" target="_blank" rel="noopener" style="color:var(--sage-d);font-weight:600">Open in Google Maps ↗</a></p>
  ${safeUrl(r.website)?`<p><a href="${esc(r.website)}" target="_blank" rel="noopener">${isMovie(EV)?'Check showtimes':'Visit venue website'} ↗</a></p>`:''}
  <p class="note">Coming: ${esc(f.free.join(', ')||'—')} (${f.free.length} of ${f.total})</p>
- <div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn primary" data-act="jpg">${ic('dl')} Download poster (JPG)</button><button class="btn ghost" data-act="ics">${ic('cal')} Add to calendar</button><button class="btn ghost" data-act="msg">${ic('copy')} Copy message</button></div>
+ <div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn primary" data-act="jpg">${ic('dl')} Download poster (JPG)</button><button class="btn ghost" data-act="ics">${ic('cal')} Add to calendar</button><button class="btn ghost" data-act="msg">${ic('copy')} Copy message</button><a class="btn ghost" href="/board.html#e-${esc(EID)}">Open the Board</a></div>
  <p class="note" style="margin-top:10px">${isActivity(EV)?scene(EV).note:isCoffee(EV)?'Check opening hours and seating with the café before visiting.':isDrinks(EV)?'Check reservations and opening hours with the bar.':'Booking the table is up to the organizer.'}</p>${EV.isAdmin?'<button class="btn text sm" data-act="unfinal">Change the plan</button>':''}</div>
  <div class="poster" id="poster">${poster()}</div></div></section>`}
 function qr(text,x,y,size){try{if(!window.qrcode)return '';const q=qrcode(0,'M');q.addData(text);q.make();const n=q.getModuleCount(),c=size/n;let p='';for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))p+=`M${(x+k*c).toFixed(2)} ${(y+r*c).toFixed(2)}h${c.toFixed(2)}v${c.toFixed(2)}h-${c.toFixed(2)}z`;return `<rect x="${x-14}" y="${y-14}" width="${size+28}" height="${size+28}" rx="14" fill="#fff"/><path d="${p}" fill="#22231f"/>`}catch(e){return ''}}
@@ -550,16 +578,19 @@ function poster(){const f=EV.final,r=f.restaurant,ab=tzAbbr(EV.tz,f.date),D=dObj
  N.forEach((l,i)=>o+=`<text x="110" y="${y+132+i*64}" ${F} font-size="54" font-weight="700" fill="#22231f">${esc(l)}</text>`);
  A.forEach((l,i)=>o+=`<text x="110" y="${y+132+(N.length-1)*64+56+i*44}" ${F} font-size="30" fill="#2A2420">${esc(l)}</text>`);
  o+=qr(mapsOf(r),820,y+40,150);if(window.qrcode)o+=`<text x="895" y="${y+232}" ${F} font-size="20" text-anchor="middle" fill="#2A2420">Scan for map</text>`;
+ const boardUrl=location.origin+'/board.html#e-'+EID;
+ o+=qr(boardUrl,870,40,150);
+ if(window.qrcode)o+=`<text x="945" y="236" ${F} font-size="20" font-weight="600" text-anchor="middle" fill="#2A2420">Scan for the Board</text>`;
  return `<svg viewBox="0 0 1080 1350" xmlns="http://www.w3.org/2000/svg"><rect width="1080" height="1350" fill="#F7F1EA"/><circle cx="1010" cy="80" r="230" fill="#FDE7DA"/><circle cx="960" cy="130" r="120" fill="#E07A52"/><circle cx="960" cy="130" r="44" fill="#F2B766"/>${o}<text x="80" y="1300" ${F} font-size="28" fill="#665D54">${f.free.length} of ${f.total} coming · ${isMovie(EV)?'Meetup time — check cinema showtimes':'planned with Gather'}</text></svg>`}
 function dl(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 const fname=ext=>(EV.title.replace(/[^\w-]+/g,'-').replace(/^-|-$/g,'')||'gathering')+ext;
 function jpg(){const svg=$('#poster svg');if(!svg)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=1080;c.height=1350;const x=c.getContext('2d');x.fillStyle='#F7F1EA';x.fillRect(0,0,1080,1350);x.drawImage(img,0,0,1080,1350);c.toBlob(b=>{if(b){dl(fname('-poster.jpg'),b);toast('Poster downloaded')}else toast('Could not make the image.')},'image/jpeg',0.92)};img.onerror=()=>toast('Could not make the image.');img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(svg))}
-function msgText(){const f=EV.final,r=f.restaurant;return `${EV.title}\n${fmtD(f.date,true)}, ${fmtT(f.start)}–${fmtT(f.end)} ${tzAbbr(EV.tz,f.date)}\n${r.name}\n${r.address}\nMap: ${mapsOf(r)}\nDetails: ${memberLink()}${isMovie(EV)?'\nMeetup plan only. Check showtimes with the cinema.':''}`}
+function msgText(){const f=EV.final,r=f.restaurant;return `${EV.title}\n${fmtD(f.date,true)}, ${fmtT(f.start)}–${fmtT(f.end)} ${tzAbbr(EV.tz,f.date)}\n${r.name}\n${r.address}\nMap: ${mapsOf(r)}\nDetails: ${memberLink()}\nBoard: ${location.origin}/board.html#e-${EID}${isMovie(EV)?'\nMeetup plan only. Check showtimes with the cinema.':''}`}
 function ics(){const f=EV.final,r=f.restaurant,s=zonedToUtc(f.date,f.start,EV.tz),e=zonedToUtc(f.date,f.end,EV.tz),fm=ms=>new Date(ms).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,''),x=t=>String(t).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n');
  dl(fname('.ics'),new Blob([['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Gather//EN','BEGIN:VEVENT',`UID:${EID}@gather`,`DTSTAMP:${fm(Date.now())}`,`DTSTART:${fm(s)}`,`DTEND:${fm(e)}`,`SUMMARY:${x(EV.title)}`,`LOCATION:${x(r.name+', '+r.address)}`,`DESCRIPTION:${x(msgText())}`,'END:VEVENT','END:VCALENDAR'].join('\r\n')+'\r\n'],{type:'text/calendar'}));toast('Calendar file downloaded')}
 
 /* ======================= render, routing, events ======================= */
-function render(){app.innerHTML=V==='create'?vCreate():V==='event'?vEvent():vHome()}
+function render(){app.innerHTML=V==='create'?vCreate():V==='event'?vEvent():V==='joinboard'?vJoinBoard():vHome()}
 function route(){const m=location.hash.match(/^#e-([a-z0-9]{4,12})(?:~([a-z0-9]{8,40}))?$/);if(m){openEvent(m[1],m[2]);return}clearInterval(poll);EID=null;if(V==='event')show('home')}
 window.addEventListener('hashchange',route);
 function goHome(){clearInterval(poll);if(location.hash)location.hash='';EID=null;show('home')}
@@ -569,6 +600,7 @@ document.addEventListener('click',async e=>{
  const g=e.target.closest('[data-g]');if(g){SELK=g.dataset.g;renderKeep();return}
  const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act;
  if(act==='home')goHome();
+ else if(act==='joinboard'){JOIN.err='';show('joinboard')}
  else if(act==='create'){if(location.hash)location.hash='';C.err={};show('create')}
  else if(act==='cback'){C.err={};C.tried=false;if(C.step===0)goHome();else{C.step--;saveDraft();show('create')}}
  else if(act==='addcui'){const v=$('#f-custom').value.trim().slice(0,30);if(!v){toast('Type a cuisine first.');return}if(!C.cuisines.includes(v))C.cuisines.push(v);saveDraft();render()}
@@ -595,10 +627,11 @@ document.addEventListener('change',e=>{const t=e.target;
  if(t.dataset.md!==undefined){t.checked?MY.diet.add(t.dataset.md):MY.diet.delete(t.dataset.md);DIRTY=true;return}
  if(t.dataset.c&&(t.type==='radio'||t.tagName==='SELECT')){C[t.dataset.c]=t.value;if(t.dataset.c==='tz')C.month=null;if(C.tried)C.err=cCheck(C.step);saveDraft();render();document.getElementById(t.id)?.focus()}});
 document.addEventListener('input',e=>{const t=e.target;
+ if(t.id==='board-link'){JOIN.value=t.value;return}
  if(t.dataset.searchArea!==undefined&&EDIT){EDIT.area=t.value;ls.set('gather.searchEdit.'+EID,EDIT);return}
  if(t.dataset.c&&t.type==='text'){C[t.dataset.c]=t.value;saveDraft();if(C.err[t.dataset.c]&&t.value.trim()){delete C.err[t.dataset.c];t.classList.remove('bad');t.nextElementSibling?.classList.contains('err')&&t.nextElementSibling.remove()}}
  if(t.dataset.m&&MY){MY[t.dataset.m]=t.value;DIRTY=true}});
-document.addEventListener('submit',e=>{if(e.target.id!=='cf')return;e.preventDefault();C.tried=true;C.err=cCheck(C.step);if(Object.keys(C.err).length){render();return}C.err={};C.tried=false;if(C.step===2){createEvent();return}C.step++;saveDraft();show('create')});
+document.addEventListener('submit',e=>{if(e.target.id==='join-board-form'){e.preventDefault();openBoard();return}if(e.target.id!=='cf')return;e.preventDefault();C.tried=true;C.err=cCheck(C.step);if(Object.keys(C.err).length){render();return}C.err={};C.tried=false;if(C.step===2){createEvent();return}C.step++;saveDraft();show('create')});
 let paint=null;
 function cellAt(x,y){const el=document.elementFromPoint(x,y);return el&&el.closest&&el.closest('#mine td[data-k]')}
 function applyCell(td){if(!td||!MY)return;const k=td.dataset.k;if(paint.add){MY.slots.add(k);td.classList.add('on')}else{MY.slots.delete(k);td.classList.remove('on')}}

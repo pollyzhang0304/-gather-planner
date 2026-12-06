@@ -5,3 +5,7 @@ node_modules/
 .data.json
 .vercel/
 .DS_Store
+
+.split-data.json
+.photos-data.json
+.photos-local/
