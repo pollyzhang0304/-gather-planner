@@ -15,12 +15,35 @@ Members need **no account**. With no keys at all it still works: real restaurant
    - **AI:** Gemini picks 5 from that list only and writes a summary. Any place it names that isn't in the list is dropped.
 5. Organizer picks 1 restaurant and 1 time → **final plan** for everyone: JPG poster (restaurant, address, date, time, map QR code), calendar file, copyable message.
 
+## Gathering Board
+
+Every gathering includes a **Gathering Board** with four tools:
+
+| Tab | Features |
+|---|---|
+| **Icebreakers** | Question cards and group games |
+| **Next stop** | Filtered activity ideas and nearby Google Maps searches; no Places API key needed for these links |
+| **Split** | Equal, exact, or itemized expense splitting, balances, and repayment records |
+| **Photos** | Shared photo posts, visibility controls, likes, and comments |
+
+On the homepage, click **I'm in a gathering**, then choose a recent gathering or paste its invitation link or ID. You can open the Board as soon as the gathering exists; recommendations do not need to be finalized first. The final plan also has an **Open the Board** button, a Board link in **Copy message**, and a Board QR code on the poster.
+
+Board URLs use `/board.html#e-<gathering-id>` and never include the private organizer key. Members should answer the gathering on the same site and browser before posting photos, commenting, or adding expenses. Organizers can use their saved organizer identity. Local gatherings do not automatically appear in a separate online database.
+
+Try the demo at http://localhost:3000/board.html after starting the local server. For a real gathering, use the homepage entry or its final-plan button.
+
+**Storage:** Split and photo metadata use the project's existing Redis connection. Online photo uploads additionally require a **Public Vercel Blob** store and `BLOB_READ_WRITE_TOKEN` in the deployed environment. Without Blob, other features work but online photo uploads are unavailable. Locally, without cloud credentials, Board stores data and photos on your computer.
+
+**Photo visibility:** members-only posts restrict access through the Board, but Blob files are public: anyone with a direct photo URL can open it.
+
+See [Gathering Board setup and usage](README_BOARD.md) for the full English guide, permissions, file layout, and testing checklist. The original [technical notes](BOARD.md) are in Chinese.
+
 ## Run it on your computer (2 minutes, no keys)
 
 Needs Node.js 18 or newer (https://nodejs.org).
 
 ```bash
-cd gather-app
+# Run from the extracted/cloned directory containing dev-server.js
 node dev-server.js        # then open http://localhost:3000
 ```
 
@@ -55,14 +78,18 @@ Locally, data is saved in `.data.json`. Vercel's servers can't keep files, so ad
 
 1. Create a GitHub repository and upload this folder (or run `git init`, commit, and push).
 2. Go to https://vercel.com → **Add New → Project →** import the repository → **Deploy** (no build settings needed).
-3. Add Redis (Storage section above) and `GEMINI_API_KEY` + `CONTACT_EMAIL` under **Settings → Environment Variables**, then run `npx vercel --prod` again.
+3. Configure Redis (above) and `CONTACT_EMAIL`; AI keys are optional. For Board photo uploads, create a **Public Blob** store, enable the read-write token option, and verify `BLOB_READ_WRITE_TOKEN` in the intended environments. Redeploy after changing environment variables.
 4. Open `https://<your-project>.vercel.app`, create a gathering, and send the member link to your group.
 
 ## Files
 
 | Path | What it does |
 |---|---|
-| `public/index.html` | The whole web app (HTML, CSS, JS in one file) |
+| `public/index.html` | Main planning app, Board entry, and final-plan sharing |
+| `public/board.html` and `public/board/` | Gathering Board shell and its four tools |
+| `api/split.js` and `api/photos.js` | Board expense and photo APIs |
+| `lib/boardstore.js`, `lib/splitstore.js`, `lib/blob.js` | Board data and photo storage |
+| `README_BOARD.md` | English Board usage and deployment guide |
 | `api/create.js` | Create a gathering → id + organizer key |
 | `api/event.js` | Read a gathering (organizer key hidden) |
 | `api/respond.js` | Save or update a member's answer (member id + edit key kept in their browser) |

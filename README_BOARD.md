@@ -1,128 +1,143 @@
-# Gathering Board：做了什么，怎么做的
+# Gathering Board
 
-## 这是什么
+Gathering Board gives each gathering four shared tools for use before, during, and after meeting up. It is included in this repository and works with all six gathering scenes.
 
-Gather 现在只负责"把饭约定下来"。Board 补上了约好之后的部分：同一个 gathering 的人在饭桌上、饭后和散场后可以一起用的四个工具。
-
-| 工具 | 用途 |
+| Tool | What it does |
 |---|---|
-| **Icebreakers** | 破冰问题卡和多人游戏，冷场时用 |
-| **Next stop** | 吃完饭去哪儿：从美国常见的饭后活动里随机抽一个 |
-| **Split** | 类似 Splitwise 的分账 |
-| **Photos** | 类似 Instagram 的照片动态，只有这次聚会的人能看到 |
+| **Icebreakers** | Question cards and group games |
+| **Next stop** | Random activity ideas with filters and nearby map searches |
+| **Split** | Shared expenses, balances, and repayment records |
+| **Photos** | Photo posts with link-visible or members-only feeds, likes, and comments |
 
-每个 gathering 有自己的 Board，链接是 `/board.html#e-<gathering id>`。不带 id 打开时是一个演示 Board，用假名单，可以随便试。
+## Open a Board
 
-## 整体思路
+- On the homepage, click **I'm in a gathering**. Select a gathering from your history or paste its invitation link or ID.
+- After confirming a plan, click **Open the Board**. The copied plan message also includes a Board link, and the poster has a Board QR code in its upper-right corner.
+- A gathering's Board URL is `/board.html#e-<gathering-id>`.
+- Open `/board.html` without an ID to try the demo Board with a fictional roster.
 
-**1. 做成独立页面，不改原来的网站**
+The homepage accepts full invitation URLs, `#e-<id>`, organizer links, and plain IDs. It checks that the gathering exists in the current site's database before opening the Board. IDs contain 4–12 lowercase letters or digits.
 
-Board 是一个单独的页面（`public/board.html`），没有改原来的 `index.html`、5 个 API 和 `lib/` 里原有的文件。这样我可以单独开发，不会和大家正在改的主页面冲突。合并时，只需要在主页面上加入口链接。
+Organizer links contain a private key after `~`. When entered through the homepage, the key is saved on that device; it is **never included in the destination Board URL, copied Board link, or poster QR code**. Keep organizer links private.
 
-**2. 每个工具是一个独立模块**
+Use the same site and browser where you answered the gathering. Local test data and a separately configured Vercel database are not shared. A local invitation will not automatically work on the deployed site, or vice versa. Different deployments share records only if explicitly connected to the same database; browser identity is still specific to each origin.
 
-`board.html` 是外壳，提供顶部标题、tab 切换、共享样式和一些工具函数（`window.Board`）。每个工具是 `public/board/` 下的一个 JS 文件，用 `Board.add({ id, mount })` 注册自己。所以：
-- 四个工具可以分别开发、分别测试，以后也可以单独删掉或替换。
-- 想加新工具，写一个新文件、加一个 tab 就行，写法见 `BOARD.md` 的"模块约定"。
+## Identity and permissions
 
-**3. 沿用主网站的"无账号"身份**
+Gather uses browser storage instead of accounts:
 
-主网站不需要注册，靠浏览器的 localStorage 认人：填过表的成员存有 `memberId` 和 `editKey`，organizer 存有 `adminKey`。Board 直接读同一份数据：
-- 在主页面填过表的人，打开 Board 时自动被认出来，不需要再登录。
-- 只有名单里的人（填过表的成员和 organizer）能记账、发照片、点赞和评论。这些权限都在服务器上检查，不靠前端控制。
+- `gather.member` stores each gathering's `memberId` and `editKey`.
+- `gather.admin` stores the organizer key for each gathering.
+- `gather.events` stores recently opened gatherings for the homepage list.
 
-**4. 遵守项目原有规则**
+Submit an answer on the gathering page before using member-only actions. Opening a link alone does not make a visitor a member. Organizers can use their saved organizer identity without submitting a separate answer. Server-side checks enforce write permissions.
 
-界面全英文；手机宽度 390px 时不横向滚动；所有用户输入经过 `esc()` 再放进 HTML；代码里不写任何 key；不加 npm 依赖。
+| Action | Access |
+|---|---|
+| View Split and link-visible photo posts | Anyone with the gathering link |
+| View members-only photo posts | Responding members and the organizer |
+| Add expenses, post photos, like, or comment | Responding members and the organizer |
+| Edit/delete an expense or photo post | Its author or the organizer |
+| Record repayments | The payer or recipient; recipient confirmation is tracked |
 
-## 每个工具是怎么做的
+## Tools
 
-**Icebreakers：不用 AI，也不需要后端**
-- 预先录入了 6 个问题卡组和 15 个多人游戏，都写在 `icebreakers.js` 顶部，想改内容直接改文字。
-- 游戏可以按人数、能不能在餐桌上玩、要不要道具、时长来筛选。
+### Icebreakers
 
-**Next stop：随机推荐 + Google Maps 链接**
-- 预先录入了 40 个美国常见的饭后活动，比如甜品、奶茶、KTV、酒吧、trivia、保龄球、密室、去朋友家看电影。可以按氛围、人均预算、时长、室内外筛选，点 Spin 随机抽一个。
-- 从真实 gathering 打开时，自动读取这次的预算和结束时间。比如饭局 9:30 PM 以后才结束，就只推荐营业到很晚的地方。
-- "Find nearby" 用的是 Google Maps 的普通搜索链接，不需要 API key，也不产生费用。
+Six question decks and 15 group games are defined in `public/board/icebreakers.js`. Filter games by group size, table suitability, props, and duration. The roster starts with the gathering's participants; local attendance adjustments stay in the browser. This tool does not call an AI API.
 
-**Split：分账**
-- 三种分法：
-  - 平均分
-  - 每人填具体金额
-  - 按菜认领：可以填小票总额，也可以按税率和小费比例自动算
-- 支持请客：某道菜由别人付，或者某个人这一整笔由大家请。
-- 自动把转账次数减到最少。只负责算账，不放任何支付链接。
-- 金额一律用整数"分"计算，避免小数误差。算钱的代码只有一份（`split-calc.js`），前端和服务器共用，两边算出来的数字一定一样。
-- 数据存在现有的 Upstash Redis 里，用单独的 key（`split:<id>`），每笔账单独一个字段，多人同时记账不会互相覆盖。不需要新的设置。
+### Next stop
 
-**Photos：照片动态**
-- 每个帖子最多 6 张照片，可以选"有链接的人都能看"或"只有成员能看"。支持点赞、双击点赞和评论。
-- 照片在用户的浏览器里先压缩再上传，文件更小，同时会去掉照片里的 GPS 位置信息。
-- 照片文件存在 Vercel Blob，帖子、点赞和评论存在 Redis。为了不加 npm 依赖，我没有用 `@vercel/blob` 包，而是直接调用它背后的 HTTP 接口，请求格式和官方 2.9.0 版逐项核对过。
+Choose from 40 predefined activity ideas, including dessert, boba, karaoke, bars, trivia, bowling, escape rooms, and watching a movie at a friend's home. Filter by mood, budget, duration, location, late-night suitability, and reservation needs, then select **Spin**.
 
-## 怎么测试的
+The tool reads the gathering's budget and final end time. A late ending enables the late-night filter, which uses the curated ideas' metadata; it does not verify any venue's live opening hours. **Find nearby** opens a regular Google Maps search link. It does not call Google Places or require a Google API key. Save ideas to a shortlist or exclude them for the current session.
 
-- **算钱逻辑**：用 Node 写了单元测试，包括 3000 组随机账单，检查每笔账分完后加起来正好等于总额、余额加起来为 0、简化后的转账能把所有人的余额清零。
-- **权限**：逐个测试了不在名单里的人、普通成员、organizer 能做什么、不能做什么。
-- **照片上传**：用一个模拟的 Blob 服务器检查上传和删除请求的格式。
-- **页面**：用无头 Chrome 在电脑宽度和手机宽度（390px）下把每个功能走了一遍，确认没有横向滚动，控制台没有报错。
+### Split
 
-## 文件清单
+Split supports equal shares, exact amounts, and item-by-item allocation. Itemized bills can use a receipt total or calculate tax and tip from percentages. Treat options let another person or the rest of the group cover an item or someone's share.
 
-把 `gather-app/` 下的文件复制到项目里，路径保持一样。全部是新文件，不会覆盖现有文件。
+Amounts are calculated in integer cents. Browser and server share `public/board/split-calc.js`. The tool calculates balances and simplifies transfers; it records repayments but does not process payments or include payment links.
 
-```
-public/board.html              外壳：标题、tab、共享样式、工具函数
-public/board/icebreakers.js    Icebreakers
-public/board/nextstop.js       Next stop
-public/board/split.js          Split 的界面
-public/board/split-calc.js     Split 的算钱逻辑（前端和服务器共用）
-public/board/photos.js         Photos 的界面
-api/split.js                   Split 的接口
-api/photos.js                  Photos 的接口
-lib/boardstore.js              Board 共用的存储（Redis；本地没有 Redis 时存成文件）
-lib/splitstore.js              Split 的存储
-lib/blob.js                    照片存储（Vercel Blob；本地存在电脑上）
-BOARD.md                       详细说明：每个功能的规则、权限、技术细节、已知限制
-```
+Entries use a separate Redis hash, `split:<id>`, with one field per entry. Locally, without Redis, they are saved in `.split-data.json`. The interface polls for updates every eight seconds without interrupting an active form.
 
-`.gitignore` 需要加三行（本地测试时生成的数据）：
+Current limitations: each expense has one payer; records use participant names, so renaming a participant does not rename old entries; treat options do not support arbitrary subsets of people.
 
-```
+### Photos
+
+Each post supports up to six photos, a caption, and either **Everyone with the link** or **Members only** visibility. Members can like, double-tap to like, and comment. Authorized users can change visibility or delete posts and comments.
+
+Images are resized and re-encoded as JPEG in the browser before upload, removing original metadata such as GPS coordinates. Files use Vercel Blob online and `.photos-local/` locally. Posts, likes, and comments use Redis online or `.photos-data.json` locally. The feed polls every ten seconds, avoiding refreshes while a comment is being typed.
+
+**Photo privacy:** this implementation uses **Public Blob** storage. Members-only visibility restricts who receives the photo URLs through the Board API, but anyone who obtains a direct image URL can open that image. It is not private file storage.
+
+The current limits are 200 posts and 300 comments per gathering. Uploads interrupted before a post is shared may leave unreferenced files in storage.
+
+## Architecture and files
+
+Board is a separate HTML page with independent JavaScript modules. `public/board.html` supplies shared styles, tabs, context, and helpers through `window.Board`. Modules register with `Board.add({ id, mount })`. The homepage and final-plan integration live in `public/index.html`.
+
+| File | Purpose |
+|---|---|
+| `public/board.html` | Page shell, tabs, identity, and shared helpers |
+| `public/board/icebreakers.js` | Question cards and games |
+| `public/board/nextstop.js` | Activity ideas and map links |
+| `public/board/split.js` | Expense interface |
+| `public/board/split-calc.js` | Shared client/server expense calculations |
+| `public/board/photos.js` | Photo feed and browser image preparation |
+| `api/split.js` | Expense API and permission checks |
+| `api/photos.js` | Photo API and permission checks |
+| `lib/boardstore.js` | Shared Board storage layer |
+| `lib/splitstore.js` | Split storage adapter |
+| `lib/blob.js` | Blob HTTP integration and local photo storage |
+| `BOARD.md` | Original detailed technical notes (Chinese) |
+
+There are no npm dependencies. The Blob integration uses HTTP directly rather than importing `@vercel/blob`. Local Board data paths are already excluded in `.gitignore`:
+
+```text
 .split-data.json
 .photos-data.json
 .photos-local/
 ```
 
-## Board 依赖主网站的哪些东西
+## Main-site integration contract
 
-合并时如果主网站改过下面这些，Board 也要跟着改：
+- Member links use `#e-<id>`; private organizer links use `#e-<id>~<key>`.
+- Board's **Back to plan** link points to `/#e-<id>` without an organizer key.
+- `GET /api/event?id=<id>&admin=<key>` supplies `title`, `area`, `budget`, `organizerName`, `responses` (an array containing `name` and `memberId`), `final` (including `restaurant.name` and `end` when finalized), `isAdmin`, and `act`.
+- `lib/store.js` exports `getEvent(id)`. The stored record includes `adminKey`, `organizerName`, and a `responses` object keyed by member ID, with each response containing `editKey` and `name`.
+- `lib/http.js` exports `send`, `body`, and `query`.
 
-- **链接格式**：`#e-<id>` 是成员链接，`#e-<id>~<key>` 是 organizer 链接。Board 的 "Back to plan" 按钮会回到 `/#e-<id>`。
-- **localStorage**：`gather.member`（每个 gathering 的 `memberId`、`editKey`）和 `gather.admin`（每个 gathering 的 `adminKey`）。
-- **`GET /api/event?id=<id>&admin=<key>`** 返回的字段：`title`、`area`、`budget`、`organizerName`、`responses`（每项里的 `name`、`memberId`）、`final`（`restaurant.name`、`end`）、`isAdmin`，以及可选的 `act`（聚会类型）。
-- **服务器端**：`lib/store.js` 的 `getEvent()`。gathering 数据里需要有 `adminKey`、`organizerName`，`responses` 以 `memberId` 为键，每项带 `editKey`。另外还用到 `lib/http.js` 的 `send`、`body`、`query`。
+If these contracts change, review Board compatibility before deploying.
 
-## 本地试用
+## Run locally
 
-```
+From the repository directory containing `dev-server.js`, run:
+
+```bash
 node dev-server.js
 ```
 
-- http://localhost:3000/board.html ：演示 Board
-- http://localhost:3000/board.html#e-<gathering id> ：某个真实 gathering 的 Board
+- Homepage: http://localhost:3000
+- Demo Board: http://localhost:3000/board.html
+- Gathering Board: `http://localhost:3000/board.html#e-<gathering-id>`
 
-本地不需要任何设置。照片会存在电脑上的 `.photos-local/` 文件夹里。
+No keys are required for local Board testing. Without configured cloud storage, data and photo files stay on your computer. Demo Board data stays in the browser. For an offline gathering-planning test, start with `PLACES_PROVIDER=demo node dev-server.js` to use fictional venues.
 
-## 部署到 Vercel
+## Deploy your own copy
 
-Murphy 的正式网站，或者同学自己的 Vercel 测试项目，都按下面的步骤做。设置是**每个 Vercel 项目各自独立的**，在谁的项目上部署，就在谁的项目里做一次。
+Configure resources for **your own Vercel project**; forking or downloading this repository does not copy the original project's credentials or data.
 
-1. **Redis（Split 和 Photos 的数据要用）**：和主网站用的是同一个 Upstash Redis，不需要新设置。只要这个 Vercel 项目已经连好 Upstash，主网站能正常保存 gathering，Board 就能用。如果没连，主网站和 Board 的数据都存不住，按 `TEAM_GUIDE.md` 第 3.5 节连接。
-2. **Blob（Photos 存照片要用）**：在这个 Vercel 项目里打开 **Storage → Create → Blob**，连接到这个项目。Vercel 会自动加上环境变量 `BLOB_READ_WRITE_TOKEN`，不用手动复制。
-3. 重新部署：`npx vercel --prod`
+1. **Redis:** connect an Upstash Redis database. Gather and Board use the same connection: `KV_REST_API_URL` and `KV_REST_API_TOKEN`, or the supported `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` equivalents.
+2. **Photos:** in the project, open **Storage → Create → Blob**. Choose **Public** access to match the current implementation, keep the `BLOB` prefix, and enable **Add a read-write token env var to this connection** if offered. Verify that `BLOB_READ_WRITE_TOKEN` is available in the environments you plan to deploy, such as Preview and Production.
+3. Deploy the latest code through the connected GitHub branch. After changing environment variables, create a new deployment so it uses the updated configuration.
+4. Create a gathering on that deployed site, open its Board, and test Split and a photo upload. Test the invitation in a signed-out browser to check visitor access.
 
-不做第 2 步，网站也能正常运行，只是 Photos 不能上传照片，页面上会提示还没设置好。
+Without Blob configured, other features remain available, but deployed photo uploads are refused with a setup message. Do not commit tokens, `.env` files, or local data.
 
-**注意**：每个 Vercel 项目的数据是分开的。在 A 网站上创建的 gathering，在 B 网站上打不开，Board 也一样。测试时，从哪个网站创建的 gathering，就在哪个网站打开它的 Board。海报上的二维码会自动用当前网站的地址。
+## Validation
+
+The original Board handoff reports standalone calculation tests (including 3,000 randomized bills), permission tests, mocked Blob requests, and desktop/390px browser checks. Those standalone test suites were not included in the merge ZIP and are not part of `npm test` in this repository.
+
+Integration checks performed during the merge covered local HTTP assets, module registration, member/organizer context, homepage link parsing and error handling, final-plan links, and QR payloads without organizer keys. The existing `npm test` suite covers gathering lifecycles and recommendation behavior.
+
+Before releasing changes, manually check all four tabs, 390px layout, browser console errors, photo upload, and the Board QR code in both the displayed poster and downloaded JPG.
